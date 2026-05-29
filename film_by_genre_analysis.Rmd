@@ -1,0 +1,1124 @@
+---
+title: "Film Distribution Analysis by Genre"
+author: "Martin Hoehler"
+date: "2024-03-2"
+output: pdf_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+# Introduction
+
+The summer of 2023 was an anomaly at the movies. As Pamela McClintock
+puts it, "2023 will be remembered as a year of enormous change as
+audiences spurned tried-and-true staples, such as superhero fare... and
+instead embraced originality or genres that had previously struggled."
+(McClintock, 2023) It remains to be seen whether 2023 will be an anomaly
+or a turning point for cinema, but it marks a good opportunity to
+explore the trends in the genres and budgets in 21st century cinema.
+
+# Research Questions
+
+1.  What is the distribution of films by genre, and how has that changed
+    in recent years?\
+2.  How much of that change can be attributed to the worldwide gross
+    revenue of the films?\
+3.  Based on the findings of the trend, has the trend demonstrated a
+    successful financial result?\
+    (i.e. If action movies are increasing, is the profit (gross/budget
+    ratio) increasing?)\
+4.  Is there any difference in these trends between major production
+    companies vs. smaller companies?\
+    (and are there any production companies that are doing particularly
+    well at this strategy?)\
+5.  Can any trends be identified that demonstrate recent successes for
+    smaller production companies?\
+
+# Approach
+
+My first task will be to collect movie data, and look for trends in
+genres. There will need to be some exploratory work, because movies can
+have multiple genres. The database I will be working with (IMDB) allows
+up to three. I'll need to do some data preparation to get the data set
+ready.
+
+Next, I will need to attach the data set to revenue data and budget
+data. One challenge will be that the different data sets may not join
+perfectly on the title of the movie. Once that is cleanly joined though,
+we can see if there is a relationship to a change in genre and an
+increase in profits.
+
+Once the data set is prepared, the first step will be to investigate
+trends by genre over time. Since our revenue data is the "Top 200
+Domestic" for each year, we will be looking specifically at shifts in
+the genres of the films that make the top 200. Line graphs would likely
+be a good visualization for this.
+
+Next, we can generate a measure for the success of a movie, likely the
+ratio between gross and budget. We will look for trends by genre and
+distributor size.
+
+Ultimately, we might want a model (like multiple regression) to
+determine which genres and distributors are strong predictors for high
+revenues relative to budget.\\
+
+# Data
+
+There are three main data sets that I've identified.
+
+1.  IMDb's Non-Commercial Data sets
+    <https://developer.imdb.com/non-commercial-datasets/> (Referred to
+    as the "Genre Data")
+
+These are updated daily and come in .gz formats that can be read
+directly into RStudio. Movie data, including genre is available. API
+data access is available as well.
+
+2.  Box Office Mojo's Domestic Box Office by year. (Referred to as the
+    "Revenue Data")
+    <https://www.boxofficemojo.com/year/2023/?grossesOption=totalGrosses>
+
+This website has year-end numbers for the top 200 movies each year, with
+Gross Domestic revenue, number of theaters and distributor. Box Office
+Mojo is a sub company under IMDb. Data will need to be scraped one year
+at a time into Excel.
+
+3.  The Numbers: Movie budgets. (Referred to as the "Budget Data")
+    <https://www.the-numbers.com/movie/budgets/all>
+
+This website has production budget numbers for thousands of movies.
+Their usage policy allows for copying data by hand, but does not want
+automated web scraping. The site also offers the caveat that film budget
+numbers are not always readily disclosed. Because budget numbers take
+research to accumulate, there is likely a bias towards movies that have
+more data available. Budget numbers from smaller studios and older
+movies may not be available.
+
+# Required Packages
+
+'dplyer' and 'tidyr' will be needed for preparing the data.
+
+'ggplot2' will be needed for scatter plots and stacked bar.
+
+'Metrics' may be needed to help determine the accuracy of any models.
+
+'readxl', 'data.table' and 'R.utils' will be needed to import data and
+form the tables.
+
+# Data Preparation
+
+1.  Two of our data sets (Revenue and Budget) require manual scraping.
+
+-   **Revenue data** (from BoxOfficeMojo.com) was copied into an Excel
+    spreadsheet, one year at a time. I added a column called "Year" to
+    categorize each screen as it went into the table.
+
+    -   Revenue data goes back to 1977.
+    -   Fields for this data set are: Year, Rank (by gross domestic
+        revenue in the year), Release (title of movie), Gross Domestic
+        Revenue, Maximum \# of theaters, Opening Gross, % of total for
+        opening gross, \# of theaters at open, Opening date, Close date,
+        Distributor
+        -   Of these, Year, Release, Gross Domestic Revenue and
+            Distributor are the fields likely to be utilized in final
+            analysis.
+
+    ![](Revenue%20data%20snapshot.jpg)
+
+    -   The Revenue data would indicate a "Re-release" of a movie by
+        adding a row below the title line.
+
+    ![](ReRelease.jpg){width="400"}
+
+    -   The other fields in these "Re-Release" rows were blank, so an
+        Excel function was used to label the row above the "Re-Release"
+        note as a "Re-Release", and then the "Re-Release" rows were
+        removed.
+
+        -   In general, we will want to filter out these "Re-Release"
+            lines entirely. We are primarily interested in the timing of
+            when a movie is first released.
+
+    -   Month of release was also captured here, in case we ever want to
+        use release month as a possible variable.
+
+    -   Final Data Table:
+
+        ![](Revenue%20data%20final%20snapshot.jpg)
+
+-   **Budget data** (from The-Numbers.com) has information on 6,478
+    movies. Each screen contains 100 movies. A table was created by
+    pasting each screen into Excel. (65 pages total)
+
+    -   Movies listed are based on research data available online, so
+        this list appears to skew heavily toward recent movies.
+    -   Fields for this data set are: Rank (by budget, all time),
+        Release date, Title, Budget, Domestic Gross, Worldwide Gross
+        -   Since we are defining our population of "Top 200 per year"
+            based on the Revenue Data, we won't use the domestic gross
+            from this table. We may use the Worldwide Gross.
+        -   Likely fields: Title (for join), Year of release (for join),
+            Budget, Worldwide Gross.
+
+    ![](Budget%20Table%20snapshot.jpg)
+
+2.  Data Cleaning and Preparing the Excel tables
+
+-   The dollar amounts for the Budget data was coming through as text,
+    and could not be used in calculations.
+
+    -   Excel calculations were used to remove \$ signs, commas, and a
+        'no-break-space' character (160) that was coming in.
+        -   e.g.: =VALUE(TRIM(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE\
+            (TRIM(E2),",",""),"\$",""),CHAR(160),"")))
+
+-   The titles do not necessarily match between the two tables.
+    Particularly, film titles can differ if they include colons, dashes,
+    foreign translations or letters, or roman numerals.
+
+    -   Vlookup functions were used in Excel to find movie titles that
+        didn't match. A "Title Fix" table was created, matching the
+        various titles, and this "Title Fix" was used to create vlookups
+        to join the Budget data to the Top 200 Revenue data.
+
+    ![](Title%20fix%20snapshot.jpg){width="459"}
+
+3.  Reviewing the Vlookup Join of Revenue and Budget Data in Excel
+
+-   There was an evident bias in the budget data toward recent movies,
+    which is understandable, considering that data on production budgets
+    might not be available for older movies, especially for films made
+    by smaller distributors.\
+
+-   A comparison was made between the total revenue for each year, and
+    the total revenue for films that had budget data. As can be seen in
+    the chart below, there is a sharp decline in available budget data
+    before the year 2000. As such, this analysis will focus on 21st
+    century films.
+
+    ![](Movies%20with%20Budget%20by%20year.jpg){width="428"}
+
+    -   All years from 2000 on have at least 80% of the revenue
+        accounted for. Most are above 90%
+
+    -   2023 is low because Taylor Swift's concert movie makes up a
+        large part of the year's revenue, and it is not a traditional
+        production, so budget data is not available.
+
+    -   2007 and 2021 are low because of large movies that don't have
+        budgets in the data. These are infrequent misses in the overall
+        scope of the project.
+
+-   Final Excel Table - 4800 Records: 2000-2023
+
+    ![](Final%20Excel.jpg)
+
+4.  Genre Data in R-Studio
+
+-   Genre data from IMDB.com is stored in a '.gz' format
+
+```{r eval=FALSE}
+library(data.table)
+library(R.utils)
+library(dplyr)
+library(tidyr)
+library(readxl)
+
+url <-  file.path("https://datasets.imdbws.com/title.basics.tsv.gz")
+title_basics <- fread(url)
+
+
+title_filter <- title_basics %>% filter(titleType == "movie") %>% 
+  filter(startYear > 1999) %>% 
+  filter(isAdult == 0)
+```
+
+-   This brings in the first of IMDB files, which contains genre data.
+    The table is filtered to only movies since 2000 and removes adult
+    films.
+    -   The genres field has up to three genres per movie, separated by
+        commas.
+-   A second table contains the language of the movie. This table will
+    be joined to the first to filter only on movies in English. Join
+    occurs on a "TitleId" field that acts as a key throughout the IMDB
+    data sets.
+
+```{r eval=FALSE}
+url2 <-  file.path("https://datasets.imdbws.com/title.akas.tsv.gz")
+title_akas <- fread(url2)
+title_akas_filter <- title_akas %>% filter(language == "en") %>%
+  distinct(titleId, language)
+
+en_titles <- title_filter %>% inner_join( title_akas_filter,
+                                          by = c('tconst'= 'titleId'))
+```
+
+-   Using the pipe (%\>%) operator to transform the Genres data and
+    prepare the table for joining with the Excel table:
+    -   Split the 'genres' field into boolean fields for each of the
+        genres.\
+    -   Remove Adult films that made it through the first filter
+    -   Filter out movies that have not released yet. (Year \< 2024)
+    -   Filter out movies that cause join problems because the title is
+        the same.
+    -   Creates the 'year_title' field, which is used to join to the
+        Excel data.
+
+```{r eval=FALSE}
+
+en_titles_split <- en_titles %>%
+  mutate(Comedy = case_when(grepl("Comedy", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Documentary = case_when(grepl("Documentary", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Drama = case_when(grepl("Drama", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Adventure = case_when(grepl("Adventure", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Action = case_when(grepl("Action", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Horror = case_when(grepl("Horror", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Crime = case_when(grepl("Crime", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Music = case_when(grepl("Music", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Fantasy = case_when(grepl("Fantasy", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Thriller = case_when(grepl("Thriller", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Biography = case_when(grepl("Biography", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Romance = case_when(grepl("Romance", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Animation = case_when(grepl("Animation", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Sci_Fi = case_when(grepl("Sci-Fi", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Musical = case_when(grepl("Musical", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(War = case_when(grepl("War", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Family = case_when(grepl("Family", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Western = case_when(grepl("Western", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(History = case_when(grepl("History", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Sport = case_when(grepl("Sport", genres) ~ 1, TRUE ~ 0)) %>%
+  mutate(Adult = case_when(grepl("Adult", genres) ~ 1, TRUE ~ 0))%>% 
+  filter(Adult == 0) %>% 
+  filter(startYear < 2024) %>%
+  filter(!(tconst %in% c("tt27834173", "tt26342791", "tt15751968", "tt21850902", 
+                         "tt22982202", "tt25747224"))) %>%  
+  ## Removing a duplicate version of "The Little Mermaid" in 2023, and others
+  mutate(year_title = paste(startYear, primaryTitle, sep = ""))
+```
+
+-   The Excel data is brought in, and joined to the Genres data.
+    -   Re-Releases are Excluded
+-   The join is done on a combination of year and title. This allows us
+    to control for multiple movies that have the same name. (There are
+    actually some movies that still cause trouble. There were 4 movies
+    named "Smile" created in 2022, for instance, so three had to be
+    removed by hand in the code above.)
+    -   An Full join was chosen for this stage. At this preliminary
+        stage, it is beneficial to see any lines at this point that are
+        not finding matches. It was demonstrated above that including
+        null fields can be valuable to determine how well the tables are
+        connecting. It could be similarly valuable to run more analysis
+        on which movies' revenue are still not connecting with IMDB
+        genre data. For the final version, an inner join will likely be
+        preferable to limit the size of the data set further. At
+        present, there are 88,204 records, most of which do not connect
+        to any Revenue data.
+
+```{r eval=FALSE}
+BoxOffice <- read_excel('Copy of Box Office Mojo yearly movie with gross.xlsx',
+                        "BoxOffice txt") %>%
+  filter(is.na(ReRelease))
+
+final_title_table <- BoxOffice %>% full_join( en_titles_split,
+                                               by = c('TitleKey'= 'year_title'))
+```
+
+-   With this final table, the data was reviewed to determine if there
+    were any improvements that could be made to the join.
+    -   
+
+        1.  In the Genres table, the date of the movie does not appear
+            to be the US opening date, as it is in the Revenue table. So
+            there were some cases when the join of "year_title" in Genre
+            did not match "year_title" in Revenue. For those, Excel
+            Vlookups were used to see if a match could be found by
+            subtracting a year from the Excel table. In many cases, this
+            corrected the problem.
+
+    -   
+
+        2.  However, these corrections caused unintended problems in
+            cases where there were multiple movies of the same name. By
+            bringing in a "Year+1" version for the key, it caused every
+            movie with that title to carry that year. So a list was
+            found in Excel to correct that problem.
+
+Final_Title_Table *(note: unneeded columns have not been removed from
+the code yet, but are hidden here.)*
+
+![](Final_Title_Table_snapshot.jpg)
+
+5.  Further improvements to the Data
+
+The final_title_table output still has more cleaning that could be
+possible, given more time. Movies with foreign titles and translations
+are not necessarily joining correctly. A solution for this would be to
+try to assign the IMDB unique TitleID to each of the rows in the Excel
+file. This would take some time upfront to do, but would solidify the
+joins with a true unique key.
+
+# Data Summary
+
+1.  To separate the steps from previous weeks, I exported the data to
+    .csv at this point, and started from that .csv for the final week of
+    class. When I brought the csv back into R studio, I filtered out any
+    lines where one of the three sources didn't have information. This
+    results in a table with 3398 observations.
+
+```{r, eval=FALSE}
+write.csv(final_title_table,"final_title_table.csv")
+```
+
+```{r message=FALSE}
+library(ggplot2)
+library(dplyr)
+library(data.table)
+library(R.utils)
+```
+
+```{r}
+final_title <- read.csv("final_title_table.csv") %>%
+  filter(Release != 'NA') %>%
+  filter(Budget != 'NA') %>%
+  filter(genres != 'NA')
+```
+
+2.  Next, I wanted to create "% of total" calculations, so I created a
+    "total" table, and merged it back with the main table, so that I
+    would be able to make the "% of total" calcs.
+
+```{r}
+total_by_year <- final_title %>%
+  group_by(Year) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget), 
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide))
+
+full_with_totals <- merge(x = final_title, y=total_by_year,
+                          by.x = "Year",
+                          by.y = "Year"
+                          ) 
+```
+
+3.  Summary Statistics
+
+-   These calculations create ratios and percent of total for each
+    individual movie record. The "gross to budget" ratios will be used
+    to grade the ultimate success of a movie.
+
+```{r}
+full_with_totals$Perc_total_counts = 1/full_with_totals$Total_Counts
+full_with_totals$Worldwide_to_Budget_Ratio = full_with_totals$Worldwide/full_with_totals$Budget
+full_with_totals$National_to_Budget_Ratio = full_with_totals$Gross/full_with_totals$Budget
+full_with_totals$Perc_total_budget = full_with_totals$Budget/full_with_totals$Total_budget
+full_with_totals$Perc_total_National = full_with_totals$Gross/full_with_totals$Total_National
+full_with_totals$Perc_total_Worldwide = full_with_totals$Worldwide/full_with_totals$Total_Worldwide
+```
+
+4.  Distributor Group
+
+-   This calculation separates the distributors into groups based on
+    their spend in budgets over the 23 years in the data. -- Over \$
+    1billion spent: "Major Studio" -- Between \$100 million and \$1
+    billion spent: "Medium Studio" -- Less than \$100 million spent:
+    "Small Studio"
+
+```{r}
+full_with_totals$DistGroup = case_when(
+  full_with_totals$Distributor == "-" ~ "NA",
+  full_with_totals$Distributor %in% c("Warner Bros.", "Walt Disney Studios Motion Pictures",
+                   "Universal Pictures", "Twentieth Century Fox", 
+                   "Sony Pictures Releasing", "Paramount Pictures", 
+                   "Lions Gate Films", "DreamWorks", "New Line Cinema", 
+                   "DreamWorks Distribution", "Metro-Goldwyn-Mayer (MGM)", 
+                   "Screen Gems", "Miramax", "Focus Features", 
+                   "Revolution Studios", "The Weinstein Company", 
+                   "20th Century Studios", "Summit Entertainment") ~ "Major Studio",
+  full_with_totals$Distributor %in% c("Open Road Films (II)", "STX Entertainment",
+                                      "Sony Pictures Classics", "Relativity Media", 
+                                      "TriStar Pictures", "Dimension Films", 
+                                      "Columbia Pictures", "United Artists Releasing",
+                                      "Roadside Attractions", "A24", "FilmDistrict",
+                                      "Overture Films", "Paramount Vantage", 
+                                      "CBS Films", "Bleecker Street Media", 
+                                      "United Artists", "Entertainment Studios Motion Pictures",
+                                      "Freestyle Releasing", "Annapurna Pictures", "Neon", 
+                                      "Rogue Pictures", "Searchlight Pictures", 
+                                      "Clarius Entertainment", "Broad Green Pictures", 
+                                      "Warner Independent Pictures (WIP)", "USA Films", 
+                                      "Artisan Entertainment") ~ "Medium Studio",
+  .default = "Small Studio"
+)
+```
+
+5.  Genre Summaries
+
+The next code creates summary tables for each genre, along with the
+statistics to track year by year, and by distributor groups how each
+genre fared for the year:
+
+-   Total_Counts: How many movies of that genre made the top 200
+-   Total_National: Sum of the national gross for that genre
+-   Total_Worldwide: Sum of the worldwide gross for that genre
+-   Perc_total_counts: Percentage of the top 200 movies for that year
+    that fell into this genre. (Remember that each movie can have up to
+    three genres listed, so percentages for all genres will not add up
+    to 1.0)
+-   Perc_total_budget: Percentage of total budget for the top 200 movies
+    that the genre represented
+-   Perc_total_National: Percentage of the national gross for the top
+    200 movies that the genre represented
+-   Perc_total_Worldwide: Percentage of the worldwide gross for the top
+    200 movies that the genre represented
+
+```{r, message=FALSE}
+Comedy_by_year <- full_with_totals %>% filter(Comedy == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+            )
+  Comedy_by_year$Genre = 'Comedy'
+  
+Documentary_by_year <- full_with_totals %>% filter(Documentary == 1) %>%
+    group_by(Year, DistGroup) %>%
+    summarize(Total_Counts = n(), Total_budget = sum(Budget),
+              Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+              Perc_total_counts = sum(Perc_total_counts),
+              Perc_total_budget = sum(Perc_total_budget),
+              Perc_total_National = sum(Perc_total_National),
+              Perc_total_Worldwide = sum(Perc_total_Worldwide)
+    )
+Documentary_by_year$Genre = 'Documentary'
+
+Drama_by_year <- full_with_totals %>% filter(Drama == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Drama_by_year$Genre = 'Drama'
+
+Adventure_by_year <- full_with_totals %>% filter(Adventure == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Adventure_by_year$Genre = 'Adventure'
+
+Action_by_year <- full_with_totals %>% filter(Action == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Action_by_year$Genre = 'Action'
+
+Horror_by_year <- full_with_totals %>% filter(Horror == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Horror_by_year$Genre = 'Horror'
+
+Crime_by_year <- full_with_totals %>% filter(Crime == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Crime_by_year$Genre = 'Crime'
+
+Music_by_year <- full_with_totals %>% filter(Music == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Music_by_year$Genre = 'Music'
+
+Fantasy_by_year <- full_with_totals %>% filter(Fantasy == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Fantasy_by_year$Genre = 'Fantasy'
+
+Thriller_by_year <- full_with_totals %>% filter(Thriller == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Thriller_by_year$Genre = 'Thriller'
+
+Biography_by_year <- full_with_totals %>% filter(Biography == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Biography_by_year$Genre = 'Biography'
+
+Romance_by_year <- full_with_totals %>% filter(Romance == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Romance_by_year$Genre = 'Romance'
+
+Animation_by_year <- full_with_totals %>% filter(Animation == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Animation_by_year$Genre = 'Animation'
+
+Sci_Fi_by_year <- full_with_totals %>% filter(Sci_Fi == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Sci_Fi_by_year$Genre = 'Sci_Fi'
+
+Musical_by_year <- full_with_totals %>% filter(Musical == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Musical_by_year$Genre = 'Musical'
+
+War_by_year <- full_with_totals %>% filter(War == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+War_by_year$Genre = 'War'
+
+Family_by_year <- full_with_totals %>% filter(Family == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Family_by_year$Genre = 'Family'
+
+Western_by_year <- full_with_totals %>% filter(Western == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Western_by_year$Genre = 'Western'
+
+History_by_year <- full_with_totals %>% filter(History == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+History_by_year$Genre = 'History'
+
+Sport_by_year <- full_with_totals %>% filter(Sport == 1) %>%
+  group_by(Year, DistGroup) %>%
+  summarize(Total_Counts = n(), Total_budget = sum(Budget),
+            Total_National = sum(Gross), Total_Worldwide = sum(Worldwide),
+            Perc_total_counts = sum(Perc_total_counts),
+            Perc_total_budget = sum(Perc_total_budget),
+            Perc_total_National = sum(Perc_total_National),
+            Perc_total_Worldwide = sum(Perc_total_Worldwide)
+  )
+Sport_by_year$Genre = 'Sport'
+```
+
+6.  Stacking the Genre Summaries
+
+Once each genre has its total lines created, the summaries are stacked,
+using rbind into one data set. This "Genre_stack" data set can be
+analyzed to find trends in the genres over time. We'll also create our
+ratio measures.
+
+```{r}
+Genre_stack <- rbind(Action_by_year, Adventure_by_year, Animation_by_year, Biography_by_year,
+      Comedy_by_year, Crime_by_year, Documentary_by_year, Drama_by_year,
+      Family_by_year, Fantasy_by_year, History_by_year, Horror_by_year,
+      Music_by_year, Musical_by_year, Romance_by_year, Sci_Fi_by_year, 
+      Sport_by_year, Thriller_by_year, War_by_year, Western_by_year)
+Genre_stack$Worldwide_to_Budget_Ratio = Genre_stack$Total_Worldwide/Genre_stack$Total_budget
+Genre_stack$National_to_Budget_Ratio = Genre_stack$Total_National/Genre_stack$Total_budget
+```
+
+Next, we'll filter for a data set for each distribution group.
+
+```{r}
+Major_Genre_stack <- Genre_stack %>% filter(DistGroup=="Major Studio")
+Medium_Genre_stack <- Genre_stack %>% filter(DistGroup=="Medium Studio")
+Small_Genre_stack <- Genre_stack %>% filter(DistGroup=="Small Studio")
+```
+
+\newpage
+
+# Exploring the Genre Summary Data
+
+## Major Studios
+
+First, we'll see how major distributors spent their budgets.
+
+```{r}
+ggplot(data=Major_Genre_stack, aes(x=Year, y=Perc_total_budget, group=Genre)) +
+  geom_line() + 
+  ggtitle("% of Total Budget spent each year, per Genre: Major Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+    facet_wrap(~Genre, scales = "free")
+```
+
+There appear to be some clear trends in budget spend:
+
+-   Major studios are spending more money on Action, Adventure and
+    Animation since 2000.
+    -   Action spend rose from 40% of total to up around 60% of total.
+    -   Adventure spend was at 30% of total budgets, and is now up over
+        70%
+    -   Animation budgets are up from under 10% to around 15%.
+-   Meanwhile, budgets for Comedy, Crime, Drama and Romance have fallen
+    since 2000.
+    -   Comedy fell from over 35% of spend down to 25% of spend... but
+        may be making a comeback.
+    -   Crime movies were around 20% of the budgets in 2000, and are
+        down to under 10% now.
+    -   Drama fell from 40% of budgets down to under 20%
+    -   Romance fell from around 15% of total budgets down to around
+        2.5%.
+    -   Thrillers may have fallen off as well, although there's a lot of
+        variation.
+
+Notes: We saw some of what we were expecting to see: Increased spending
+on Action and Adventure. Decreased spending on Comedy and Drama. It
+looks like Horror movies haven't necessarily changed much since 2000. It
+varies mostly between 2 and 8% of budget spend in a given year.
+
+## Medium Studios
+
+```{r}
+ggplot(data=Medium_Genre_stack, aes(x=Year, y=Perc_total_budget, group=Genre)) +
+  geom_line() + 
+  ggtitle("% of Total Budget spent each year, per Genre: Medium Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+In contrast to the Major studios, Medium Studios appear to have picked
+up some of the decline in Drama, Comedy and Romance. While the Major
+studios have dropped budget spend in these areas, it appears that Medium
+studios have increased their spend.
+
+## Small Studios
+
+```{r}
+ggplot(data=Medium_Genre_stack, aes(x=Year, y=Perc_total_budget, group=Genre)) +
+  geom_line() + 
+  ggtitle("% of Total Budget spent each year, per Genre: Medium Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+Small studios have sparse data in the top 200. There does seem to be an
+increase in spend in the comedy, drama and romance genres, though.
+
+\newpage
+
+## Major Studios: Total Count of Movies
+
+Question: Are there more movies, or just bigger budgets for
+Action/Adventure?
+
+```{r}
+ggplot(data=Major_Genre_stack, aes(x=Year, y=Perc_total_counts, group=Genre)) +
+  geom_line() + 
+  ggtitle("% of Total Count of movies each year, per Genre: Major Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+It might have been the case that budgets in action and adventure movies may be going
+up, but that it's just that bigger, more expensive movies are being
+made. But that doesn't appear to be happenin. When we look at how the
+straight count of movies has changed over 20 years, we see the same
+pattern we saw with budgets: strong increase in Action, Adventure and
+Animation, and strong declines in the number of Major Studio Dramas,
+Comedies and Romances making it into the top 200.
+
+\newpage
+
+## Measuring the Correlation
+
+Resource used for multiple joins:
+<https://www.statology.org/join-multiple-data-frames-dplyr/>
+
+```{r}
+cor_test_major <- Major_Genre_stack %>%
+  group_by(Genre) %>%
+  summarize(Major = cor(Perc_total_counts, Year))
+
+cor_test_medium <- Medium_Genre_stack %>%
+  group_by(Genre) %>%
+  summarize(Medium = cor(Perc_total_counts, Year))
+
+cor_test_small <- Small_Genre_stack %>%
+  group_by(Genre) %>%
+  summarize(Small = cor(Perc_total_counts, Year))
+
+cor_test <- cor_test_major %>% full_join(cor_test_medium, by = "Genre") %>%
+  full_join(cor_test_small, by = "Genre")
+
+cor_test
+```
+
+The correlation test reinforces a lot of the relationships we saw
+visually in the line graphs:
+
+-   In the Major Studio group:
+    -   Action, Adventure and Animation all have correlation
+        coefficients \> 0.7.
+    -   Comedy, Drama and Romance all have coefficients \< -.84.
+-   In the Medium Studio group:
+    -   Drama has a strong positive correlation coefficient (.827)
+    -   The upward trend isn't quite as strong in comedy (.655)
+    -   The upward trend we thought we saw in Romance is not as strong
+        as it appeared. (.239). It could be that outliers are
+        influencing the shape of the line graph.
+-   I'm hesitant to draw any conclusions from the Small Studio numbers
+    because they can be driven by single successes.
+
+Interestingly, all coefficients for the Medium Studio group are
+positive, which could imply that more medium studio movies are making it
+into the top 200 than before. Almost all coefficients for small studios
+are also positive. This might be an indication of a ray of hope for
+smaller studios... that there's more of an opportunity for a successful
+movie across all genres. But it may also be a bias in the data. If more
+budgetary data is available in recent years, then it could just be that
+many of the smaller and medium movies from the early years were removed
+from our data set because the budgets were null.
+
+\newpage
+
+# Profit Metrics: Worldwide Gross to Budget Ratio - Major Studios
+
+We have demonstrated the trends in types of movies that are making it to
+the top 200, their genres, and their budgets. The next step in our
+research is to see if these trends are showing a relationship with the
+profitability of the movies. We'll start with a line graph similar to
+our previous analysis, to get an idea of the data.
+
+```{r}
+ggplot(data=Major_Genre_stack, aes(x=Year, y=Worldwide_to_Budget_Ratio, group=Genre)) +
+  geom_line() + 
+  ggtitle("Worldwide Gross to Budget Ratio each year, per Genre: Major Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+Looking at the changes in gross to budget ratio over time, we see that
+there is a trend, but it doesn't appear to be tied to the genre trends
+we saw.
+
+-   Action, Adventure and Animation appeared to have been getting more
+    and more profitable up until 2020, when profitability tanked. Things
+    have been recovering since the pandemic drop, but not to the level
+    they were in 2019.
+
+-   Comedies, Dramas and Romances tell a similar story though. They were
+    becoming more profitable as well, up until 2020, and are now
+    struggling to recover.
+
+-   Note should be taken of the Horror genre, with ratios that can get
+    as high as 10X. It supports the notion that horror movies on low
+    budgets have a chance to strike gold.
+
+\newpage
+
+# Profit Metrics: National Gross to Budget Ratio - Major Studios
+
+We're beginning to piece together a story. It appears that a genre shift
+has been occurring in the last 24 years of the movies, both in budget
+and raw number of films making it to the top 200. However, it does not
+appear that worldwide profitability would be an argument for a genre
+shift. Up through 2019, all genres appeared to be demonstrating
+increasing worldwide budget ratios.
+
+We'll next look at the national gross to budget ratio to see if US box
+office returns are showing the same patterns as worldwide returns.
+
+```{r}
+ggplot(data=Major_Genre_stack, aes(x=Year, y=National_to_Budget_Ratio, group=Genre)) +
+  geom_line() + 
+  ggtitle("National Gross to Budget Ratio each year, per Genre: Major Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+If there is a trend in the national ratios, it is a lot less visible
+than it is in the worldwide ratios. To the eye, national ratios appear
+flat, or oscillate. There may be a slight upward trend in comedy, crime,
+drama and horror until 2020, but they appear to oscillate between good
+and bad years. Action and Adventure appear flat.
+
+So the increase in profitability scene worldwide is not driven by US box
+office. Through 2019, it looks like worldwide markets were opening.
+
+\newpage
+
+# Profit Metrics: Worldwide Gross to Budget Ratio - Medium Studios
+
+Next, we need to see if the same increase in worldwide profitability was
+occurring for medium studios.
+
+```{r}
+ggplot(data=Medium_Genre_stack, aes(x=Year, y=Worldwide_to_Budget_Ratio, group=Genre)) +
+  geom_line() + 
+  ggtitle("Worldwide Gross to Budget Ratio each year, per Genre: Medium Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+The answer appears to be no. At least visually, we aren't seeing an
+increase in the worldwide gross to budget ratio in medium studios, like
+we are in major studios. Perhaps the medium studios don't have the
+resources to make pushes into foreign markets.
+
+\newpage
+
+# Profit Metrics: National Gross to Budget Ratio - Medium Studios
+
+```{r}
+ggplot(data=Medium_Genre_stack, aes(x=Year, y=National_to_Budget_Ratio, group=Genre)) +
+  geom_line() + 
+  ggtitle("National Gross to Budget Ratio each year, per Genre: Medium Studios")+
+  scale_x_continuous(breaks = c(2000, 2010, 2020))+
+  facet_wrap(~Genre, scales = "free")
+```
+
+The national gross to budget ratio for medium studios is similar to the
+story in the major studios. The US box office does not seem to be an
+area of growth for either group.
+
+# Correlation Profit Metrics: Worldwide vs National
+
+From our exploration, we saw that 2020 marked a drop in movie
+profitability. Considering the impact of the Covid pandemic, it seems
+prudent to remove dates after 2019 when testing for a linear
+relationship. Using correlation testing similar to what we used above,
+we see the following:
+
+```{r}
+cor_Wprofit_major <- Major_Genre_stack %>% filter(Year < 2020) %>% 
+  group_by(Genre) %>%
+  summarize(Major_World = cor(Worldwide_to_Budget_Ratio, Year))
+
+cor_Wprofit_medium <- Medium_Genre_stack %>% filter(Year < 2020) %>%
+  group_by(Genre) %>%
+  summarize(Medium_World = cor(Worldwide_to_Budget_Ratio, Year))
+
+cor_Wprofit_small <- Small_Genre_stack %>% filter(Year < 2020) %>%
+  group_by(Genre) %>%
+  summarize(Small_World = cor(Worldwide_to_Budget_Ratio, Year))
+
+cor_Nprofit_major <- Major_Genre_stack %>% filter(Year < 2020) %>% 
+  group_by(Genre) %>%
+  summarize(Major_National = cor(National_to_Budget_Ratio, Year))
+
+cor_Nprofit_medium <- Medium_Genre_stack %>% filter(Year < 2020) %>%
+  group_by(Genre) %>%
+  summarize(Medium_National = cor(National_to_Budget_Ratio, Year))
+
+cor_Nprofit_small <- Small_Genre_stack %>% filter(Year < 2020) %>%
+  group_by(Genre) %>%
+  summarize(Small_National = cor(National_to_Budget_Ratio, Year))
+
+cor_profit <- cor_Wprofit_major %>% full_join(cor_Wprofit_medium, by = "Genre") %>%
+  full_join(cor_Wprofit_small, by = "Genre") %>%
+  full_join(cor_Nprofit_major, by = "Genre") %>%
+  full_join(cor_Nprofit_medium, by = "Genre") %>%
+  full_join(cor_Nprofit_small, by = "Genre")
+
+cor_profit
+```
+
+This confirms what we saw visually, that major studios saw an increase
+in profit ratios through 2019 worldwide, but more modest results
+nationally. The strongest relationship is actually worldwide comedy
+(.928).
+
+For the medium studios the coefficients are showing a mostly negative
+relationship of profit over time.
+
+# Summary
+
+## Summary of Analysis
+
+We have demonstrated through correlation testing, that there are
+increasing trends for movies in the Action, Adventure and Animation
+genres, and decreasing trends in the Comedy, Drama and Romance genres.
+
+However, when compared against our profit metric, (Gross to budget
+ratio), we found that genre did not have a visible relationship with
+profit. The profit ratio increased for major studios across almost all
+genres worldwide up through 2019, and all genres saw a steep drop in
+profitability at 2020.
+
+We're seeing that medium studio movies appear to be making it into the
+top 200 more than in the past, but that the profit ratios appear to be falling.
+
+The data shows that genres like Comedy and Drama were becoming more
+profitable worldwide for major studios until the pandemic hit in 2020.
+
+## Implications
+
+The stark difference between correlation coefficients for profit between
+major studios and medium/small studios paints a worrisome picture for
+the little guy. However, the research does imply that this is not a
+genre problem. You don't need to make effect-heavy action/adventure
+movies to make a profit in the worldwide market, as some might thing.
+Major studios were doing well with comedies and dramas as well.
+
+This analysis might indicate that medium and small studios should
+increase efforts to tap into the worldwide market. Lower budget comedies
+and dramas may find a place there, if you can figure out the market.
+
+## Limitations
+
+This analysis comes with the following caveats:
+
+-   We are looking only at the top 200 films from any given year. That
+    means we do not have a complete picture of the industry's output. We
+    are measuring the characteristics of the success stories. We are not
+    seeing the small studio flops that never crack the top 200.
+
+-   We are relying on budget data that is biased towards larger
+    projects, where budget size is more likely to be advertised, and may
+    also be affected by time. Movies from the early 2000s may have a
+    smaller digital footprint, and therefore less accurate budget
+    reporting.
+
+-   Joins among the data sets were problematic, due to the lack of a
+    common key. Better industry data is likely available behind a pay
+    wall.
+
+-   Better skills in clustering analysis would give better insight into
+    the best ways to cluster the distributors.
+
+-   Better python skills might have made data scraping quicker, although
+    the "The-Numbers.com" site specifically says they don't permit
+    automated scraping.
+
+-   Market-basket analysis could give interesting insights into what
+    combinations of genres are most successful.
+
+-   As we uncovered the story emerging from the data, the uncovered
+    complexities appear to rule out a regression analysis, at least at
+    my skill level. It appears as though there are combinations of
+    factors that indicate a positive relationship with profit, but in
+    pockets, instead of in linear relationships. It may be that
+    clustering analysis would be a better fit for a potential model.
+
+-   This analysis does not analyze cross-genre relationships. It could
+    be that the worldwide success that major studios are seeing in
+    "comedy", "drama" and "romance" are because they make movies that
+    combine those genres with "action" and "adventure" genres. For
+    instance, the Guardians of the Galaxy franchise is classified as
+    "Action, Adventure, Comedy". So it could be that the comedies,
+    dramas and romances that are having worldwide success for the major
+    studios are simply big budget adventure films that also feature
+    these genre characteristics.
+
+# Concluding Remarks
+
+Through the analysis, I was able to address the research questions
+above, and while I didn't find a demonstrable 'recent success' for
+smaller studios, I did demonstrate an area that major studios did find
+success that might be replicable for smaller studios, (Worldwide profits
+from comedies and dramas.)
+
+In terms of my educational progress, I noticed two promising things:
+
+-   I was beginning to get acclimated to data exploration in R. I found
+    myself jumping back to my excel spreadsheets less and less.
+
+-   I was pleased to find a use case for the correlation analysis that
+    we learned, but I was disappointed that I couldn't fit a model to
+    the data with any success.
+
+-   Overall, it was a strong learning experience. I found myself falling
+    into a zone, where I knew exactly what I wanted to see next, and had
+    a good idea of how to get at it, using tools in R. It was promising
+    to see the project unfold in front of me as I uncovered more and
+    more of the story in the data.
+
+# References
+
+McClintock, Pamela -- *2023 Box Office: Domestic Revenue Clears \$9B in
+Post-Pandemic First (Thanks, Barbenheimer)*. (2023)\
+- Retrieved February 18, 2024\
+<https://www.hollywoodreporter.com/movies/movie-news/barbenheimer-box-office-2023-revenue-bonanza-1235777081/>

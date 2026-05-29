@@ -1,0 +1,36 @@
+# R workspace files
+.RData
+.Rhistory
+*.Rproj
+.Rproj.user/
+
+# Claude dev files
+CLAUDE.md
+.claude/
+
+# Windows
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+
+# Original assignment-named files (superseded by clean portfolio versions)
+assignment_11-3--Mhoehler-.Rmd
+assignment_11-3--Mhoehler-.pdf
+ex 11-3 (Mhoehler).R
+
+# Draft and intermediate Excel files
+final_title_table - draft 1.xlsx
+en_titles_split- draft1.xlsx
+en_titles_split - draft 2.xlsx
+en_titles_split - drat 3.xlsx
+D1 Copy of Box Office Mojo yearly movie with gross.xlsx
+D2 Copy of Box Office Mojo yearly movie with gross.xlsx
+IMDB to BoxOffice Title fix.xlsx
+compare IMDB doubles to Box Office Doubles.xlsx
+Budget to Gross question - what year to start.xlsx
+
+# Generated CSV (derived from final_title_table.xlsx, not committed)
+final_title_table.csv
